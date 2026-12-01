@@ -1,0 +1,93 @@
+<resources>
+    <string name="app_name">阅迹</string>
+    <string name="app_tagline">私人网文索引与金句书房</string>
+
+    <!-- Navigation -->
+    <string name="nav_bookshelf">书架</string>
+    <string name="nav_review">回顾</string>
+    <string name="nav_studio">书房</string>
+
+    <!-- Actions -->
+    <string name="action_quick_add">记一笔</string>
+    <string name="action_save">保存</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_delete">删除</string>
+    <string name="action_edit">编辑</string>
+    <string name="action_reset">重置</string>
+    <string name="action_apply">应用筛选</string>
+    <string name="action_back">返回</string>
+    <string name="action_search_hint">搜书名、作者、标签或金句…</string>
+    <string name="action_filter">筛选</string>
+    <string name="action_clear_filters">清空筛选</string>
+    <string name="action_switch_grid">切换书架网格视图</string>
+    <string name="action_switch_list">切换索引列表视图</string>
+
+    <!-- Quick Add & Book Detail -->
+    <string name="quick_add_title">快速入架</string>
+    <string name="quick_add_subtitle">先记下核心印象，评分与金句随时补充</string>
+    <string name="label_book_title">书名 *</string>
+    <string name="hint_book_title">例如：诡秘之主、难哄…</string>
+    <string name="label_author">作者（可选）</string>
+    <string name="hint_author">输入作者笔名</string>
+    <string name="label_platform">来源平台</string>
+    <string name="label_status">阅读状态</string>
+    <string name="label_mood">整体感受</string>
+    <string name="label_one_line_note">一句话印象（可选）</string>
+    <string name="hint_one_line_note">留下一句初见或完结时的感受…</string>
+    <string name="label_cover_style">封面样式</string>
+    <string name="cover_mode_solid">纯色版式</string>
+    <string name="cover_mode_photo">相册封面</string>
+    <string name="cover_orientation_horizontal">横排典雅</string>
+    <string name="cover_orientation_vertical">竖排书脊</string>
+    <string name="action_pick_photo">选择本地图片</string>
+    <string name="action_remove_photo">恢复纯色封面</string>
+    <string name="error_title_required">请先填写书名</string>
+
+    <!-- Detail Sections -->
+    <string name="section_rating_mood">情绪与评分</string>
+    <string name="section_tags">网文标签</string>
+    <string name="section_review">观后感</string>
+    <string name="section_drop_reason">弃读原因</string>
+    <string name="section_quotes">金句摘录</string>
+    <string name="action_add_quote">摘录金句</string>
+    <string name="action_paste_quote">粘贴剪贴板</string>
+    <string name="action_copy_quote">复制金句</string>
+    <string name="action_share_quote">分享金句</string>
+    <string name="hint_review">写下剧情亮点、人设偏爱或二刷提醒…</string>
+    <string name="hint_drop_reason">记录劝退点，避免日后重复踩雷…</string>
+    <string name="hint_custom_tag">自定义标签</string>
+    <string name="hint_quote_content">粘贴或输入打动你的句子…</string>
+    <string name="hint_quote_chapter">章节或出处（可选）</string>
+    <string name="hint_quote_thought">此刻批注（可选）</string>
+
+    <!-- Empty states -->
+    <string name="empty_bookshelf_title">书架尚留白</string>
+    <string name="empty_bookshelf_body">点右下角「记一笔」，用十秒收入你的第一本网文足迹。所有记录纯本地保存，绝不上传云端。</string>
+    <string name="empty_filter_title">未找到匹配的书目</string>
+    <string name="empty_filter_body">尝试放宽筛选条件，或清空组合过滤查看全部藏书。</string>
+    <string name="empty_review_title">读过几本后，这里会长出你的阅读画像</string>
+    <string name="empty_review_body">没有制造焦虑的打卡倒计时，只有值得重温的金句、偏爱标签与二刷线索。</string>
+
+    <!-- Review & Insights -->
+    <string name="review_quote_spotlight">今日偶遇金句</string>
+    <string name="review_next_quote">换一句</string>
+    <string name="review_overview">阅读概览</string>
+    <string name="review_tag_distribution">高频标签分布</string>
+    <string name="review_platform_distribution">平台足迹</string>
+    <string name="review_reread_list">值得二刷清单</string>
+    <string name="review_dropped_analysis">弃读复盘</string>
+
+    <!-- Studio / Settings / Backup -->
+    <string name="studio_title">书房与数据</string>
+    <string name="studio_privacy_badge">纯本地离线 · 零网络权限 · 数据主权归你</string>
+    <string name="section_appearance">外观与阅读体验</string>
+    <string name="section_data_health">数据库安全防护</string>
+    <string name="section_auto_backup">自动防丢失备份</string>
+    <string name="section_manual_transfer">双轨导入与导出</string>
+    <string name="action_export_zip">导出全量 ZIP（JSON + Markdown）</string>
+    <string name="action_export_json">导出纯 JSON 数据</string>
+    <string name="action_share_backup">通过系统分享备份至网盘/电脑</string>
+    <string name="action_import_backup">从 JSON / ZIP 导入恢复</string>
+    <string name="action_choose_backup_folder">指定自动备份外部目录</string>
+    <string name="action_run_backup_now">立即生成快照备份</string>
+</resources>

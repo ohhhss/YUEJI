@@ -1,0 +1,6 @@
+{
+  "name": "阅迹",
+  "description": "面向多平台网文读者的纯本地私人书房与阅读索引工具，支持渐进快速录入、纯色版式封面、多维交集检索、金句回顾与 JSON/Markdown 双轨防丢失备份。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
