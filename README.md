@@ -8,7 +8,7 @@
 
 # 阅迹 · YueJi
 
-**一款克制、温润、纯本地离线的私人网文阅读足迹与金句档案馆**
+**一款克制、温润、本地优先的私人阅读足迹与金句档案馆（支持微信读书一键同步）**
 
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B-4E6658?style=flat-square)](https://developer.android.com)
 [![Tech](https://img.shields.io/badge/Built%20With-Kotlin%20%26%20Jetpack%20Compose-8C3F32?style=flat-square)](https://developer.android.com/compose)
@@ -21,7 +21,7 @@
 
 ## 为什么做「阅迹」？
 
-网文阅读常常分散在晋江、起点、番茄、长佩、海棠、七猫等多个平台，看完容易遗忘，想二刷时却翻不到当初的感受与摘录。
+阅读足迹常常分散在微信读书、晋江、起点、番茄、长佩、海棠、七猫等多个平台，看完容易遗忘，想二刷时却翻不到当初的感受与摘录。
 
 「阅迹」不做书城、不抓正文、没有社交噪音，只专注于帮你安静、顺手地记录**读过的每一本网文、每一次心态变化、每一句打动你的话**。
 
