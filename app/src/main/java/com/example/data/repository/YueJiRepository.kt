@@ -33,6 +33,10 @@ import com.example.data.model.ThemeMode
 import com.example.data.model.TimeRangeFilter
 import com.example.data.model.TimelineEventRecord
 import com.example.data.model.WebNovelPresets
+import com.example.data.weread.WeReadGatewayClient
+import com.example.data.weread.WeReadSyncEngine
+import com.example.data.weread.WeReadSyncOptions
+import com.example.data.weread.WeReadSyncResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -49,10 +53,12 @@ class YueJiRepository(
     private val bookDao: BookDao,
     val coverStore: CoverImageStore,
     val backupEngine: BackupArchiveEngine,
-    val preferencesStore: PreferencesStore
+    val preferencesStore: PreferencesStore,
+    private val weReadSyncEngine: WeReadSyncEngine
 ) {
 
     private val autoBackupMutex = Mutex()
+    private val weReadSyncMutex = Mutex()
 
     val allBooksFlow: Flow<List<BookRecord>> =
         bookDao.observeAllBooksWithQuotes().map { rows -> rows.map { it.toModel() } }
@@ -338,6 +344,41 @@ class YueJiRepository(
     suspend fun setSafBackupTree(uriString: String?, label: String?) =
         preferencesStore.setSafBackupTree(uriString, label)
 
+    suspend fun saveWeReadApiKey(rawKey: String) = preferencesStore.saveWeReadApiKey(rawKey)
+    suspend fun clearWeReadApiKey() = preferencesStore.clearWeReadApiKey()
+    suspend fun setWeReadSyncNotes(enabled: Boolean) = preferencesStore.setWeReadSyncNotes(enabled)
+    suspend fun setWeReadSyncCovers(enabled: Boolean) = preferencesStore.setWeReadSyncCovers(enabled)
+    suspend fun setWeReadIncludeSecretBooks(enabled: Boolean) = preferencesStore.setWeReadIncludeSecretBooks(enabled)
+
+    suspend fun syncFromWeRead(onProgress: (String) -> Unit): WeReadSyncResult = weReadSyncMutex.withLock {
+        val apiKey = preferencesStore.getWeReadApiKey()
+            ?.takeIf { it.isNotBlank() }
+            ?: error("请先输入并保存微信读书 API Key")
+        val prefs = preferencesFlow.first()
+        val options = WeReadSyncOptions(
+            syncNotes = prefs.weReadSyncNotes,
+            syncCovers = prefs.weReadSyncCovers,
+            includeSecretBooks = prefs.weReadIncludeSecretBooks
+        )
+        val result = weReadSyncEngine.sync(
+            apiKey = apiKey,
+            options = options,
+            defaultOrientation = prefs.defaultCoverOrientation,
+            onProgress = onProgress
+        )
+        val summary = buildString {
+            append("共拉取 ${result.totalFetchedBooks} 本书")
+            if (result.addedQuotes > 0) append(" · 新增 ${result.addedQuotes} 条摘录")
+            if (result.downloadedCovers > 0) append(" · ${result.downloadedCovers} 张封面")
+            if (result.skippedNoteBooks > 0) append(" · ${result.skippedNoteBooks} 本笔记稍后重试")
+        }
+        preferencesStore.recordWeReadSyncResult(
+            timestamp = System.currentTimeMillis(),
+            summary = summary
+        )
+        result
+    }
+
     fun applyFilters(books: List<BookRecord>, filter: BookFilterState): List<BookRecord> {
         val now = System.currentTimeMillis()
         val cutoffMillis = when (filter.timeRange) {
@@ -504,13 +545,20 @@ class YueJiRepository(
             val coverStore = CoverImageStore(appContext)
             val backupEngine = BackupArchiveEngine(appContext, db, coverStore)
             val prefs = PreferencesStore(appContext)
+            val weReadClient = WeReadGatewayClient()
+            val weReadSyncEngine = WeReadSyncEngine(
+                client = weReadClient,
+                bookDao = db.bookDao(),
+                coverStore = coverStore
+            )
             return YueJiRepository(
                 context = appContext,
                 database = db,
                 bookDao = db.bookDao(),
                 coverStore = coverStore,
                 backupEngine = backupEngine,
-                preferencesStore = prefs
+                preferencesStore = prefs,
+                weReadSyncEngine = weReadSyncEngine
             )
         }
     }

@@ -87,6 +87,57 @@ class CoverImageStore(private val context: Context) {
         }
     }
 
+    /**
+     * Decodes raw image bytes (capped at MAX_COVER_FILE_BYTES), downscales to max 720px,
+     * and writes a compact JPEG into persistent filesDir/covers/.
+     */
+    suspend fun importCoverFromBytes(bytes: ByteArray): String? = withContext(Dispatchers.IO) {
+        try {
+            if (bytes.isEmpty() || bytes.size > MAX_COVER_FILE_BYTES) return@withContext null
+            val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOptions)
+
+            val rawWidth = boundsOptions.outWidth
+            val rawHeight = boundsOptions.outHeight
+            if (rawWidth <= 0 || rawHeight <= 0) return@withContext null
+
+            val maxDimension = 720
+            var sampleSize = 1
+            while (max(rawWidth / sampleSize, rawHeight / sampleSize) > maxDimension * 2) {
+                sampleSize *= 2
+            }
+
+            val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
+                ?: return@withContext null
+
+            val longestSide = max(decoded.width, decoded.height)
+            val scaledBitmap = if (longestSide > maxDimension) {
+                val scale = maxDimension.toFloat() / longestSide.toFloat()
+                val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+                val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
+                    if (it != decoded) decoded.recycle()
+                }
+            } else {
+                decoded
+            }
+
+            val fileName = "cover_${UUID.randomUUID().toString().take(12)}.jpg"
+            val outputFile = resolveConfinedFile(fileName) ?: run {
+                scaledBitmap.recycle()
+                return@withContext null
+            }
+            FileOutputStream(outputFile).use { out ->
+                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 84, out)
+            }
+            scaledBitmap.recycle()
+            fileName
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun copyRestoredCover(sourceFile: File, targetFileName: String): Boolean = withContext(Dispatchers.IO) {
         try {
             if (!sourceFile.exists() || !sourceFile.isFile) return@withContext false

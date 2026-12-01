@@ -79,7 +79,9 @@
 
     <!-- Studio / Settings / Backup -->
     <string name="studio_title">书房与数据</string>
-    <string name="studio_privacy_badge">纯本地离线 · 零网络权限 · 数据主权归你</string>
+    <string name="studio_privacy_badge">纯本地存储 · 无云端上传 · 数据主权归你</string>
+    <string name="section_weread_sync">微信读书一键同步</string>
+    <string name="action_sync_weread">立即同步微信读书</string>
     <string name="section_appearance">外观与阅读体验</string>
     <string name="section_data_health">数据库安全防护</string>
     <string name="section_auto_backup">自动防丢失备份</string>

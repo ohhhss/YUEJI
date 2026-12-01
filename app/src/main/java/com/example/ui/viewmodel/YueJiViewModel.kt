@@ -55,7 +55,9 @@ data class StudioUiState(
     val dbHealth: DatabaseHealthInfo = DatabaseHealthInfo(),
     val backupSummary: LocalBackupSummary = LocalBackupSummary(),
     val isBusy: Boolean = false,
-    val pendingImportPreview: ImportPreview? = null
+    val pendingImportPreview: ImportPreview? = null,
+    val isWeReadSyncing: Boolean = false,
+    val weReadSyncStatusText: String? = null
 )
 
 class YueJiViewModel(application: Application) : AndroidViewModel(application) {
@@ -67,6 +69,8 @@ class YueJiViewModel(application: Application) : AndroidViewModel(application) {
     private val _backupSummary = MutableStateFlow(LocalBackupSummary())
     private val _isStudioBusy = MutableStateFlow(false)
     private val _pendingImportPreview = MutableStateFlow<ImportPreview?>(null)
+    private val _isWeReadSyncing = MutableStateFlow(false)
+    private val _weReadSyncStatusText = MutableStateFlow<String?>(null)
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
@@ -112,19 +116,32 @@ class YueJiViewModel(application: Application) : AndroidViewModel(application) {
             initialValue = ReadingInsights()
         )
 
+    private val _weReadSyncProgressFlow = combine(
+        _isWeReadSyncing,
+        _weReadSyncStatusText
+    ) { syncing, statusText -> syncing to statusText }
+
     val studioState: StateFlow<StudioUiState> = combine(
-        repository.preferencesFlow,
-        _dbHealth,
-        _backupSummary,
-        _isStudioBusy,
-        _pendingImportPreview
-    ) { prefs, health, summary, busy, importPreview ->
-        StudioUiState(
-            preferences = prefs,
-            dbHealth = health,
-            backupSummary = summary,
-            isBusy = busy,
-            pendingImportPreview = importPreview
+        combine(
+            repository.preferencesFlow,
+            _dbHealth,
+            _backupSummary,
+            _isStudioBusy,
+            _pendingImportPreview
+        ) { prefs, health, summary, busy, importPreview ->
+            StudioUiState(
+                preferences = prefs,
+                dbHealth = health,
+                backupSummary = summary,
+                isBusy = busy,
+                pendingImportPreview = importPreview
+            )
+        },
+        _weReadSyncProgressFlow
+    ) { base, (syncing, statusText) ->
+        base.copy(
+            isWeReadSyncing = syncing,
+            weReadSyncStatusText = statusText
         )
     }.stateIn(
         scope = viewModelScope,
@@ -534,6 +551,73 @@ class YueJiViewModel(application: Application) : AndroidViewModel(application) {
                 _snackbarEvents.tryEmit("导入失败：${err.localizedMessage ?: "未知错误"}")
             }
             _isStudioBusy.value = false
+        }
+    }
+
+    // --- WeRead Official API Gateway Sync ---
+
+    fun saveWeReadApiKey(rawKey: String) {
+        val trimmed = rawKey.trim()
+        if (trimmed.isEmpty()) {
+            _snackbarEvents.tryEmit("请先粘贴微信读书 API Key")
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                repository.saveWeReadApiKey(trimmed)
+            }.onSuccess {
+                _snackbarEvents.tryEmit("已通过本机密钥库加密保存微信读书 API Key")
+            }.onFailure { err ->
+                _snackbarEvents.tryEmit(err.localizedMessage ?: "API Key 保存失败")
+            }
+        }
+    }
+
+    fun clearWeReadApiKey() {
+        viewModelScope.launch {
+            repository.clearWeReadApiKey()
+            _snackbarEvents.tryEmit("已清除本机保存的微信读书 API Key")
+        }
+    }
+
+    fun setWeReadSyncNotes(enabled: Boolean) {
+        viewModelScope.launch { repository.setWeReadSyncNotes(enabled) }
+    }
+
+    fun setWeReadSyncCovers(enabled: Boolean) {
+        viewModelScope.launch { repository.setWeReadSyncCovers(enabled) }
+    }
+
+    fun setWeReadIncludeSecretBooks(enabled: Boolean) {
+        viewModelScope.launch { repository.setWeReadIncludeSecretBooks(enabled) }
+    }
+
+    fun syncFromWeRead() {
+        if (_isWeReadSyncing.value) return
+        viewModelScope.launch {
+            _isWeReadSyncing.value = true
+            _weReadSyncStatusText.value = "正在连接微信读书…"
+            runCatching {
+                repository.syncFromWeRead { progress ->
+                    _weReadSyncStatusText.value = progress
+                }
+            }.onSuccess { result ->
+                triggerLightAutoBackupAndRefresh()
+                val msg = if (result.totalFetchedBooks == 0) {
+                    "连接成功，当前书架暂无可同步的书目"
+                } else {
+                    buildString {
+                        append("微信读书同步完成：共 ${result.totalFetchedBooks} 本书")
+                        if (result.addedQuotes > 0) append("，新增 ${result.addedQuotes} 条金句/想法")
+                        if (result.downloadedCovers > 0) append("，保存 ${result.downloadedCovers} 张封面")
+                    }
+                }
+                _snackbarEvents.tryEmit(msg)
+            }.onFailure { err ->
+                _snackbarEvents.tryEmit("同步失败：${err.localizedMessage ?: "请检查网络连接或 API Key"}")
+            }
+            _weReadSyncStatusText.value = null
+            _isWeReadSyncing.value = false
         }
     }
 

@@ -12,7 +12,7 @@
 
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B-4E6658?style=flat-square)](https://developer.android.com)
 [![Tech](https://img.shields.io/badge/Built%20With-Kotlin%20%26%20Jetpack%20Compose-8C3F32?style=flat-square)](https://developer.android.com/compose)
-[![Privacy](https://img.shields.io/badge/Privacy-100%25%20Local%20%26%20Offline-3D4E60?style=flat-square)](#-隐私与防丢承诺)
+[![Privacy](https://img.shields.io/badge/Privacy-Local--First%20%26%20No%20Cloud-3D4E60?style=flat-square)](#-隐私与防丢承诺)
 [![Download](https://img.shields.io/badge/Download-GitHub%20Releases-1F1D1A?style=flat-square)](../../releases/latest)
 
 </div>
@@ -67,7 +67,12 @@
 - **多维交叉筛选**：按关键词、平台、阅读状态、动态评价、标签、评分、时间区间组合检索，找二刷好文更轻松。
 - **「回顾」书房**：自动汇总值得二刷书单、高频标签统计、弃文避雷复盘与随机金句重逢卡片。
 
-### 4. 三层本地防丢失与双轨导出
+### 4. 微信读书官方 Skill 一键同步（可选）
+- 在「书房」页粘贴你从 [微信读书 Skill 页面](https://weread.qq.com/r/weread-skills) 获取的个人 API Key（`wrk-` 开头），即可一键同步**书架书目、阅读状态、分类与书架分组标签、划线金句、个人想法与本地封面图**。
+- **无损合并机制**：重复同步绝不覆盖你在「阅迹」里手写的精细评分、动态评价档位、读后感、自定义标签与自定义封面。
+- **密钥本机加密**：API Key 通过 Android Keystore AES-256-GCM 加密保存在本机，且绝不写入导出备份文件。
+
+### 5. 三层本地防丢失与双轨导出
 - **第一层 · 数据库落盘保护**：SQLite 开启 `WAL` 日志、`PRAGMA synchronous = FULL` 与 `PRAGMA quick_check` 健康校验，备份采用原子级 `VACUUM INTO` 一致性快照。
 - **第二层 · 自动滚动快照**：按频率自动在持久化沙盒目录保留最近 5 份 JSON 与 3 份 ZIP，并支持通过系统 SAF 绑定手机外部同步文件夹。
 - **第三层 · 双轨导出与无损恢复**：一键导出全量 ZIP 档案，同时包含机器可读的 `yueji_backup.json`（支持合并 / 覆盖无损导入）与每本书独立的 `books/*.md`（可直接导入 Obsidian / Notion / Bear 永久留存）。
@@ -77,16 +82,14 @@
 ## 下载与安装（Android）
 
 1. 前往本仓库右侧的 **[Releases（发行版）](../../releases/latest)** 页面。
-2. 下载最新的 `YueJi-v1.0-android.apk` 安装包到 Android 手机。
+2. 下载最新的 Android `.apk` 安装包到手机。
 3. 在手机上点击安装（若系统提示“允许安装未知来源应用”，授权后即可完成安装）。
-
-> 💡 仓库已内置 GitHub Actions 自动打包工作流：推送到 GitHub 后会自动编译并发布可下载的 APK 到 Releases 页面。
 
 ---
 
 ## 隐私与防丢承诺
 
-- **零网络权限**：应用不申请 `INTERNET` 权限，完全离线运行，不收集任何个人数据。
+- **本地优先、按需直连**：不设自有服务器、无账号注册、无任何统计追踪；仅当你手动点击「立即同步微信读书」时，才直连腾讯微信读书官方接口拉取你本人的书架与笔记。
 - **零云端上传**：已关闭系统默认云端自动备份，全部书目、读后感、金句与封面仅保存于你的设备本地。
 - **零宽泛存储权限**：选用本地相册封面采用系统零权限 Photo Picker，备份导出采用系统安全文件选择器（SAF）。
 

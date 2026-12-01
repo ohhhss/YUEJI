@@ -3,14 +3,26 @@ package com.example
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.backup.BackupArchiveEngine
+import com.example.data.local.BookEntity
 import com.example.data.local.CoverImageStore
+import com.example.data.local.SecureSecretBox
 import com.example.data.local.YueJiDatabase
+import com.example.data.local.decodeTags
 import com.example.data.model.BookRecord
 import com.example.data.model.CoverType
 import com.example.data.model.QuoteRecord
 import com.example.data.model.ReadingStatus
 import com.example.data.model.StatusEvaluation
 import com.example.data.model.TimelineEventRecord
+import com.example.data.weread.WeReadBookmark
+import com.example.data.weread.WeReadBookmarkListResponse
+import com.example.data.weread.WeReadChapter
+import com.example.data.weread.WeReadGatewayClient
+import com.example.data.weread.WeReadMineReviewBody
+import com.example.data.weread.WeReadNotebookBookInfo
+import com.example.data.weread.WeReadNotebookItem
+import com.example.data.weread.WeReadShelfBook
+import com.example.data.weread.WeReadSyncEngine
 import com.example.ui.components.localMillisToUtcPickerMillis
 import com.example.ui.components.utcPickerMillisToLocalMillis
 import kotlinx.coroutines.runBlocking
@@ -252,5 +264,230 @@ class YueJiSecurityAndLogicTest {
         assertTrue(md.contains("阅读完毕（非常好看）"))
         assertTrue(md.contains("## 金句摘录"))
         assertTrue(md.contains("愿我如星君如月"))
+    }
+
+    @Test
+    fun weReadGatewayClient_enforcesStrictCdnCoverAllowlist() {
+        assertEquals(
+            "https://wfqqreader-1252317822.image.myqcloud.com/cover.jpg",
+            WeReadGatewayClient.validateAllowedCoverUrl("https://wfqqreader-1252317822.image.myqcloud.com/cover.jpg")
+        )
+        assertEquals(
+            "https://res.weread.qq.com/cover/123.jpg",
+            WeReadGatewayClient.validateAllowedCoverUrl("http://res.weread.qq.com/cover/123.jpg")
+        )
+        assertEquals(
+            "https://cdn.qpic.cn/b/book.jpg",
+            WeReadGatewayClient.validateAllowedCoverUrl("http://cdn.qpic.cn/b/book.jpg")
+        )
+
+        assertNull(WeReadGatewayClient.validateAllowedCoverUrl("http://127.0.0.1/cover.jpg"))
+        assertNull(WeReadGatewayClient.validateAllowedCoverUrl("http://169.254.169.254/latest/meta-data"))
+        assertNull(WeReadGatewayClient.validateAllowedCoverUrl("https://evil.example.com/qq.com.jpg"))
+        assertNull(WeReadGatewayClient.validateAllowedCoverUrl("https://fakeqq.com/cover.jpg"))
+        assertNull(WeReadGatewayClient.validateAllowedCoverUrl("javascript:alert(1)"))
+        assertNull(WeReadGatewayClient.validateAllowedCoverUrl(""))
+    }
+
+    @Test
+    fun weReadSyncEngine_mapsTimestampsStatusesNotesAndTagsAccurately() {
+        val shelfBooks = mapOf(
+            "b1" to WeReadShelfBook(
+                bookId = "b1",
+                title = "三体",
+                author = "刘慈欣",
+                category = "科幻-硬科幻",
+                readUpdateTime = 1710000000L,
+                finishReading = 1
+            ),
+            "b2" to WeReadShelfBook(
+                bookId = "b2",
+                title = "明朝那些事儿",
+                author = "当年明月",
+                category = "历史",
+                readUpdateTime = 1715000000L,
+                finishReading = 0
+            ),
+            "b3" to WeReadShelfBook(
+                bookId = "b3",
+                title = "红楼梦",
+                author = "曹雪芹",
+                readUpdateTime = 0L,
+                finishReading = 0
+            )
+        )
+        val notebooks = mapOf(
+            "b1" to WeReadNotebookItem(
+                bookId = "b1",
+                book = WeReadNotebookBookInfo(bookId = "b1", title = "三体", author = "刘慈欣"),
+                noteCount = 1,
+                reviewCount = 2,
+                readingProgress = 100,
+                markedStatus = 1,
+                sort = 1710000100L
+            ),
+            "b2" to WeReadNotebookItem(
+                bookId = "b2",
+                readingProgress = 42,
+                sort = 1715000000L
+            )
+        )
+        val bookmarks = mapOf(
+            "b1" to WeReadBookmarkListResponse(
+                updated = listOf(
+                    WeReadBookmark(
+                        bookmarkId = "bm_001",
+                        bookId = "b1",
+                        chapterUid = 7,
+                        markText = "给岁月以文明，而不是给文明以岁月。",
+                        createTime = 1710000050L,
+                        range = "100-120"
+                    )
+                ),
+                chapters = listOf(WeReadChapter(chapterUid = 7, title = "第七章 黑暗森林"))
+            )
+        )
+        val reviews = mapOf(
+            "b1" to listOf(
+                WeReadMineReviewBody(
+                    reviewId = "rv_thought",
+                    content = "宇宙尺度的浪漫与残酷",
+                    abstractText = "给岁月以文明，而不是给文明以岁月。",
+                    range = "100-120",
+                    createTime = 1710000060L
+                ),
+                WeReadMineReviewBody(
+                    reviewId = "rv_book",
+                    content = "国产科幻巅峰之作",
+                    abstractText = null,
+                    createTime = 1710000090L
+                )
+            )
+        )
+
+        val bundles = WeReadSyncEngine.buildBundles(
+            bookIds = listOf("b1", "b2", "b3"),
+            shelfBooksById = shelfBooks,
+            notebookById = notebooks,
+            archiveTagsByBookId = mapOf("b1" to listOf("年度神作")),
+            bookmarksByBook = bookmarks,
+            reviewsByBook = reviews,
+            coverFilesByBook = emptyMap(),
+            nowMillis = 1720000000000L
+        )
+
+        assertEquals(3, bundles.size)
+
+        val b1 = bundles.first { it.book.uuid == "weread_book_b1" }
+        assertEquals(ReadingStatus.FINISHED.name, b1.book.status)
+        assertEquals("微信读书", b1.book.platform)
+        assertEquals(1710000100000L, b1.book.updatedAt)
+        assertEquals("国产科幻巅峰之作", b1.book.review)
+        assertEquals(1, b1.quotes.size)
+        assertEquals("weread_bm_bm_001", b1.quotes.first().uuid)
+        assertEquals("第七章 黑暗森林", b1.quotes.first().chapterRef)
+        assertEquals("宇宙尺度的浪漫与残酷", b1.quotes.first().thought)
+        assertEquals(1710000050000L, b1.quotes.first().createdAt)
+        val b1Tags = decodeTags(b1.book.tagsSerialized)
+        assertTrue("科幻" in b1Tags && "年度神作" in b1Tags)
+
+        val b2 = bundles.first { it.book.uuid == "weread_book_b2" }
+        assertEquals(ReadingStatus.READING.name, b2.book.status)
+        assertTrue(b2.book.readingNote.contains("42%"))
+
+        val b3 = bundles.first { it.book.uuid == "weread_book_b3" }
+        assertEquals(ReadingStatus.WANT.name, b3.book.status)
+    }
+
+    @Test
+    fun bookDao_mergeWeReadSyncBundles_isNonDestructiveForManualEdits() = runBlocking {
+        val dao = database.bookDao()
+        // Pre-populate book manually edited by the user
+        val existingId = dao.insertBook(
+            BookEntity(
+                uuid = "weread_book_b9",
+                title = "诡秘之主",
+                author = "爱潜水的乌贼",
+                platform = "微信读书",
+                status = ReadingStatus.WANT.name,
+                statusEvaluation = StatusEvaluation.WANT_EAGER.name,
+                mood = StatusEvaluation.WANT_EAGER.toLegacyMood().name,
+                rating = 9.5f,
+                review = "我手写的长评绝对不能被覆盖",
+                tagsSerialized = "克苏鲁\u001F值得二刷",
+                coverType = CoverType.SOLID.name,
+                coverColorKey = "terracotta",
+                coverOrientation = "VERTICAL",
+                createdAt = 1700000000000L,
+                updatedAt = 1700000000000L
+            )
+        )
+        assertTrue(existingId > 0L)
+
+        val syncedBundles = WeReadSyncEngine.buildBundles(
+            bookIds = listOf("b9"),
+            shelfBooksById = mapOf(
+                "b9" to WeReadShelfBook(
+                    bookId = "b9",
+                    title = "诡秘之主",
+                    author = "爱潜水的乌贼",
+                    category = "奇幻",
+                    readUpdateTime = 1715000000L,
+                    finishReading = 1
+                )
+            ),
+            notebookById = emptyMap(),
+            archiveTagsByBookId = mapOf("b9" to listOf("完本")),
+            bookmarksByBook = mapOf(
+                "b9" to WeReadBookmarkListResponse(
+                    updated = listOf(
+                        WeReadBookmark(
+                            bookmarkId = "bm_99",
+                            bookId = "b9",
+                            markText = "我们是守护者，也是一群时刻对抗着危险和疯狂的可怜虫。",
+                            createTime = 1715000010L
+                        )
+                    )
+                )
+            ),
+            reviewsByBook = mapOf(
+                "b9" to listOf(
+                    WeReadMineReviewBody(
+                        reviewId = "rv_99",
+                        content = "来自微信读书的新点评",
+                        createTime = 1715000020L
+                    )
+                )
+            ),
+            coverFilesByBook = mapOf("b9" to "cover_weread_b9.jpg")
+        )
+
+        val (booksMerged, quotesAdded) = dao.mergeWeReadSyncBundles(syncedBundles)
+        assertEquals(1, booksMerged)
+        assertEquals(1, quotesAdded)
+
+        val merged = dao.getAllBooksWithQuotesOnce().single()
+        // Status advances WANT -> FINISHED, while manual rating & review stay intact
+        assertEquals(ReadingStatus.FINISHED.name, merged.book.status)
+        assertEquals(9.5f, merged.book.rating)
+        assertEquals("我手写的长评绝对不能被覆盖", merged.book.review)
+        // Cover upgraded from SOLID to downloaded IMAGE
+        assertEquals(CoverType.IMAGE.name, merged.book.coverType)
+        assertEquals("cover_weread_b9.jpg", merged.book.coverImageFileName)
+        // Tags merged cleanly without losing manual tags
+        val tags = decodeTags(merged.book.tagsSerialized)
+        assertTrue("值得二刷" in tags && "奇幻" in tags && "完本" in tags)
+        assertEquals(1, merged.quotes.size)
+
+        // Running sync a second time must not duplicate quotes
+        val (_, quotesAddedSecondRun) = dao.mergeWeReadSyncBundles(syncedBundles)
+        assertEquals(0, quotesAddedSecondRun)
+        assertEquals(1, dao.getAllBooksWithQuotesOnce().single().quotes.size)
+    }
+
+    @Test
+    fun secureSecretBox_maskKeyPreview_hidesMiddleCharacters() {
+        assertEquals("wrk-••••9f2a", SecureSecretBox.maskKeyPreview("wrk-1234567890abcdef9f2a"))
+        assertEquals("••••", SecureSecretBox.maskKeyPreview("short"))
     }
 }

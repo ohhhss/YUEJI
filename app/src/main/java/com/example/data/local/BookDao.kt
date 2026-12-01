@@ -145,4 +145,88 @@ interface BookDao {
             }
         }
     }
+
+    /**
+     * Non-destructive merge for WeRead sync:
+     * - Inserts newly discovered books with their quotes and timeline milestones.
+     * - For already synced books (matched by deterministic uuid), preserves user's manual
+     *   statusEvaluation, rating, handwritten notes, custom cover, and custom tags while
+     *   merging new WeRead tags, newly added quotes, newly downloaded cover (if previously solid),
+     *   and status progression (e.g. WANT -> READING -> FINISHED).
+     */
+    @Transaction
+    suspend fun mergeWeReadSyncBundles(entries: List<ImportedBookBundle>): Pair<Int, Int> {
+        var addedOrUpdatedBooks = 0
+        var addedQuotes = 0
+
+        for (bundle in entries) {
+            val existing = getBookByUuid(bundle.book.uuid)
+            val targetBookId = if (existing == null) {
+                addedOrUpdatedBooks++
+                insertBook(bundle.book.copy(id = 0L))
+            } else {
+                val mergedTags = encodeTags(decodeTags(existing.tagsSerialized) + decodeTags(bundle.book.tagsSerialized))
+                val shouldUpgradeCover = existing.coverImageFileName.isNullOrBlank() &&
+                    !bundle.book.coverImageFileName.isNullOrBlank()
+                val shouldFillReview = existing.review.isBlank() && bundle.book.review.isNotBlank()
+                val shouldFillReadingNote = existing.readingNote.isBlank() && bundle.book.readingNote.isNotBlank()
+                val shouldUpgradeToFinished = existing.status != "FINISHED" &&
+                    existing.status != "DROPPED" &&
+                    bundle.book.status == "FINISHED"
+                val shouldUpgradeToReading = existing.status == "WANT" && bundle.book.status == "READING"
+
+                val nextStatus = when {
+                    shouldUpgradeToFinished -> "FINISHED"
+                    shouldUpgradeToReading -> "READING"
+                    else -> existing.status
+                }
+                val nextEval = when {
+                    shouldUpgradeToFinished -> bundle.book.statusEvaluation
+                    shouldUpgradeToReading -> bundle.book.statusEvaluation
+                    else -> existing.statusEvaluation
+                }
+
+                val mergedBook = existing.copy(
+                    author = existing.author.ifBlank { bundle.book.author },
+                    status = nextStatus,
+                    statusEvaluation = nextEval,
+                    tagsSerialized = mergedTags,
+                    review = if (shouldFillReview) bundle.book.review else existing.review,
+                    readingNote = if (shouldFillReadingNote) bundle.book.readingNote else existing.readingNote,
+                    coverType = if (shouldUpgradeCover) bundle.book.coverType else existing.coverType,
+                    coverImageFileName = if (shouldUpgradeCover) bundle.book.coverImageFileName else existing.coverImageFileName,
+                    finishedAt = existing.finishedAt ?: bundle.book.finishedAt,
+                    updatedAt = maxOf(existing.updatedAt, bundle.book.updatedAt)
+                )
+                if (mergedBook != existing) {
+                    updateBook(mergedBook)
+                    addedOrUpdatedBooks++
+                }
+                existing.id
+            }
+
+            for (quote in bundle.quotes) {
+                val existingQuote = getQuoteByUuid(quote.uuid)
+                if (existingQuote == null) {
+                    insertQuote(quote.copy(id = 0L, bookId = targetBookId))
+                    addedQuotes++
+                } else if (existingQuote.thought.isBlank() && quote.thought.isNotBlank()) {
+                    updateQuote(
+                        existingQuote.copy(
+                            thought = quote.thought,
+                            chapterRef = existingQuote.chapterRef.ifBlank { quote.chapterRef }
+                        )
+                    )
+                }
+            }
+
+            for (event in bundle.timelineEvents) {
+                val existingEvent = getTimelineEventByUuid(event.uuid)
+                if (existingEvent == null) {
+                    insertTimelineEvent(event.copy(id = 0L, bookId = targetBookId))
+                }
+            }
+        }
+        return addedOrUpdatedBooks to addedQuotes
+    }
 }

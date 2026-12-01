@@ -65,6 +65,7 @@ import com.example.data.model.ImportPreview
 import com.example.data.model.ShelfLayoutMode
 import com.example.data.model.ThemeMode
 import com.example.ui.components.EditorialHairlineDivider
+import com.example.ui.components.WeReadSyncCard
 import com.example.ui.components.formatBytesReadable
 import com.example.ui.components.formatTimestampShort
 import com.example.ui.viewmodel.StudioUiState
@@ -173,13 +174,29 @@ fun StudioScreen(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
-                                text = "无账号注册、无云端上传、不申请宽泛存储权限；所有藏书与金句仅存于设备持久化沙盒目录。",
+                                text = "无账号注册、无云端上传、不申请宽泛存储权限；藏书与金句仅存于本机持久化沙盒目录。仅当你手动点击「立即同步微信读书」时，才会使用你的个人加密密钥直连微信读书官方接口。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                             )
                         }
                     }
                 }
+            }
+
+            // WeRead Official Skill API Gateway Sync
+            item {
+                WeReadSyncCard(
+                    preferences = uiState.preferences,
+                    isSyncing = uiState.isWeReadSyncing,
+                    syncStatusText = uiState.weReadSyncStatusText,
+                    isStudioBusy = uiState.isBusy,
+                    onSaveApiKey = { viewModel.saveWeReadApiKey(it) },
+                    onClearApiKey = { viewModel.clearWeReadApiKey() },
+                    onToggleSyncNotes = { viewModel.setWeReadSyncNotes(it) },
+                    onToggleSyncCovers = { viewModel.setWeReadSyncCovers(it) },
+                    onToggleIncludeSecret = { viewModel.setWeReadIncludeSecretBooks(it) },
+                    onStartSync = { viewModel.syncFromWeRead() }
+                )
             }
 
             // Appearance & Defaults
