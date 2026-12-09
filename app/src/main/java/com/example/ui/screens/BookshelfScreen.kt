@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +81,7 @@ import com.example.ui.components.evaluationIcon
 import com.example.ui.components.evaluationTintColor
 import com.example.ui.components.formatDateSlash
 import com.example.ui.viewmodel.BookshelfUiState
+import com.example.ui.viewmodel.ScreenshotImportUiState
 import com.example.ui.viewmodel.YueJiViewModel
 import java.io.File
 import java.util.Locale
@@ -87,12 +89,20 @@ import java.util.Locale
 @Composable
 fun BookshelfScreen(
     uiState: BookshelfUiState,
+    screenshotImportState: ScreenshotImportUiState = ScreenshotImportUiState(),
     viewModel: YueJiViewModel,
     onOpenBook: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showQuickAdd by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(screenshotImportState.shouldOpenQuickAdd) {
+        if (screenshotImportState.shouldOpenQuickAdd) {
+            showQuickAdd = true
+            viewModel.consumeQuickAddOpenRequest()
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -230,8 +240,13 @@ fun BookshelfScreen(
     if (showQuickAdd) {
         QuickAddBookSheet(
             defaultCoverOrientation = uiState.defaultCoverOrientation,
-            onDismiss = { showQuickAdd = false },
-            onSave = { title, author, platform, status, evaluation, stateNote, initialQuote, recordDate, coverType, colorKey, orient, photoUri ->
+            screenshotImportState = screenshotImportState,
+            onScanScreenshot = { uri -> viewModel.recognizeScreenshot(uri, openQuickAddSheet = false) },
+            onDismiss = {
+                showQuickAdd = false
+                viewModel.clearScreenshotImportState()
+            },
+            onSave = { title, author, platform, status, evaluation, stateNote, initialQuote, recordDate, coverType, colorKey, orient, photoUri, croppedFile ->
                 viewModel.quickAddBook(
                     title = title,
                     author = author,
@@ -244,7 +259,8 @@ fun BookshelfScreen(
                     coverType = coverType,
                     coverColorKey = colorKey,
                     coverOrientation = orient,
-                    pickedPhotoUri = photoUri
+                    pickedPhotoUri = photoUri,
+                    croppedCoverFile = croppedFile
                 )
                 showQuickAdd = false
             }

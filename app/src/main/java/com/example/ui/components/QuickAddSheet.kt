@@ -26,8 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -42,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +64,8 @@ import com.example.data.model.ReadingStatus
 import com.example.data.model.StatusEvaluation
 import com.example.data.model.WebNovelPresets
 import com.example.ui.theme.CoverColorPalette
+import com.example.ui.viewmodel.ScreenshotImportUiState
+import java.io.File
 
 /**
  * Progressive Quick Entry Sheet:
@@ -73,6 +78,8 @@ import com.example.ui.theme.CoverColorPalette
 @Composable
 fun QuickAddBookSheet(
     defaultCoverOrientation: CoverOrientation,
+    screenshotImportState: ScreenshotImportUiState = ScreenshotImportUiState(),
+    onScanScreenshot: (Uri) -> Unit = {},
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -86,7 +93,8 @@ fun QuickAddBookSheet(
         coverType: CoverType,
         coverColorKey: String,
         coverOrientation: CoverOrientation,
-        pickedPhotoUri: Uri?
+        pickedPhotoUri: Uri?,
+        croppedCoverFile: File?
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -105,15 +113,44 @@ fun QuickAddBookSheet(
     var coverColorKey by remember { mutableStateOf(CoverColorPalette.random().key) }
     var coverOrientation by remember { mutableStateOf(defaultCoverOrientation) }
     var pickedPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var croppedCoverFile by remember { mutableStateOf<File?>(null) }
     var showCoverOptions by remember { mutableStateOf(false) }
     var titleError by remember { mutableStateOf(false) }
+    var lastAppliedDraftVersion by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(screenshotImportState.draftVersion) {
+        val draft = screenshotImportState.draft ?: return@LaunchedEffect
+        if (screenshotImportState.draftVersion <= lastAppliedDraftVersion) return@LaunchedEffect
+        lastAppliedDraftVersion = screenshotImportState.draftVersion
+        if (draft.title.isNotBlank()) {
+            title = draft.title
+            titleError = false
+        }
+        if (draft.author.isNotBlank()) {
+            author = draft.author
+        }
+        if (draft.croppedCoverFile != null) {
+            croppedCoverFile = draft.croppedCoverFile
+            pickedPhotoUri = null
+            coverType = CoverType.IMAGE
+        }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             pickedPhotoUri = uri
+            croppedCoverFile = null
             coverType = CoverType.IMAGE
+        }
+    }
+
+    val screenshotPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            onScanScreenshot(uri)
         }
     }
 
@@ -161,6 +198,80 @@ fun QuickAddBookSheet(
                 }
             }
 
+            // Offline Screenshot Auto-Recognition Strip (Title + Author + Auto-Cropped Cover)
+            Surface(
+                onClick = {
+                    if (!screenshotImportState.isRecognizing) {
+                        screenshotPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
+                },
+                enabled = !screenshotImportState.isRecognizing,
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("quick_add_scan_screenshot_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DocumentScanner,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_scan_screenshot),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        val subText = when {
+                            screenshotImportState.isRecognizing -> stringResource(R.string.status_scanning_screenshot)
+                            !screenshotImportState.draft?.feedbackMessage.isNullOrBlank() ->
+                                screenshotImportState.draft?.feedbackMessage.orEmpty()
+                            else -> stringResource(R.string.subtitle_scan_screenshot)
+                        }
+                        Text(
+                            text = subText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f)
+                        )
+                    }
+                    if (screenshotImportState.isRecognizing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                        ) {
+                            Text(
+                                text = if (screenshotImportState.draftVersion > 0L) "重选截图" else "选截图",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Live miniature cover + Title & Author row
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -180,7 +291,7 @@ fun QuickAddBookSheet(
                         coverType = coverType,
                         coverColorKey = coverColorKey,
                         coverOrientation = coverOrientation,
-                        imageModel = pickedPhotoUri,
+                        imageModel = pickedPhotoUri ?: croppedCoverFile,
                         compact = true,
                         modifier = Modifier.width(86.dp)
                     )
@@ -309,7 +420,7 @@ fun QuickAddBookSheet(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (pickedPhotoUri != null) "重选相册封面" else "自选相册封面",
+                                    text = if (pickedPhotoUri != null || croppedCoverFile != null) "重选相册封面" else "自选相册封面",
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }
@@ -318,6 +429,7 @@ fun QuickAddBookSheet(
                                     onClick = {
                                         coverType = CoverType.SOLID
                                         pickedPhotoUri = null
+                                        croppedCoverFile = null
                                     },
                                     modifier = Modifier.heightIn(min = 44.dp)
                                 ) {
@@ -497,7 +609,8 @@ fun QuickAddBookSheet(
                             coverType,
                             coverColorKey,
                             coverOrientation,
-                            pickedPhotoUri
+                            pickedPhotoUri,
+                            croppedCoverFile
                         )
                     }
                 },

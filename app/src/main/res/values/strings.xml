@@ -41,6 +41,9 @@
     <string name="cover_orientation_vertical">竖排书脊</string>
     <string name="action_pick_photo">选择本地图片</string>
     <string name="action_remove_photo">恢复纯色封面</string>
+    <string name="action_scan_screenshot">从截图自动识书</string>
+    <string name="subtitle_scan_screenshot">离线提取书名、作者并自动裁切封面</string>
+    <string name="status_scanning_screenshot">正在本地识别书名与裁切封面…</string>
     <string name="error_title_required">请先填写书名</string>
 
     <!-- Detail Sections -->

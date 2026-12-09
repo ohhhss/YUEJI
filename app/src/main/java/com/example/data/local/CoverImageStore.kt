@@ -138,6 +138,17 @@ class CoverImageStore(private val context: Context) {
         }
     }
 
+    suspend fun importCoverFromFile(sourceFile: File): String? = withContext(Dispatchers.IO) {
+        try {
+            if (!sourceFile.exists() || !sourceFile.isFile) return@withContext null
+            val len = sourceFile.length()
+            if (len <= 0L || len > MAX_COVER_FILE_BYTES) return@withContext null
+            importCoverFromBytes(sourceFile.readBytes())
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun copyRestoredCover(sourceFile: File, targetFileName: String): Boolean = withContext(Dispatchers.IO) {
         try {
             if (!sourceFile.exists() || !sourceFile.isFile) return@withContext false

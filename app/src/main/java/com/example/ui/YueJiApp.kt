@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.content.ClipData
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -87,17 +88,33 @@ private const val ROUTE_BOOK_DETAIL = "book_detail/{bookId}"
 
 @Composable
 fun YueJiApp(
+    pendingSharedImageUri: Uri? = null,
+    onConsumeSharedImageUri: () -> Unit = {},
     viewModel: YueJiViewModel = viewModel()
 ) {
     val prefs by viewModel.preferencesState.collectAsStateWithLifecycle()
     val bookshelfState by viewModel.bookshelfState.collectAsStateWithLifecycle()
     val insightsState by viewModel.insightsState.collectAsStateWithLifecycle()
     val studioState by viewModel.studioState.collectAsStateWithLifecycle()
+    val screenshotImportState by viewModel.screenshotImportState.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    LaunchedEffect(pendingSharedImageUri) {
+        val sharedUri = pendingSharedImageUri ?: return@LaunchedEffect
+        onConsumeSharedImageUri()
+        navController.navigate(TopDestination.BOOKSHELF.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+        viewModel.recognizeScreenshot(sharedUri, openQuickAddSheet = true)
+    }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { message ->
@@ -218,6 +235,7 @@ fun YueJiApp(
                         composable(TopDestination.BOOKSHELF.route) {
                             BookshelfScreen(
                                 uiState = bookshelfState,
+                                screenshotImportState = screenshotImportState,
                                 viewModel = viewModel,
                                 onOpenBook = { bookId ->
                                     navController.navigate("book_detail/$bookId")
