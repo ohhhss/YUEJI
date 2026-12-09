@@ -41,9 +41,6 @@
     <string name="cover_orientation_vertical">竖排书脊</string>
     <string name="action_pick_photo">选择本地图片</string>
     <string name="action_remove_photo">恢复纯色封面</string>
-    <string name="action_scan_screenshot">从截图自动识书</string>
-    <string name="subtitle_scan_screenshot">离线提取书名、作者并自动裁切封面</string>
-    <string name="status_scanning_screenshot">正在本地识别书名与裁切封面…</string>
     <string name="error_title_required">请先填写书名</string>
 
     <!-- Detail Sections -->
@@ -99,4 +96,16 @@
     <string name="action_import_backup">导入恢复</string>
     <string name="action_choose_backup_folder">指定自动备份外部目录</string>
     <string name="action_run_backup_now">立即生成快照备份</string>
+
+    <!-- About Screen -->
+    <string name="about_title">关于阅迹</string>
+    <string name="about_section_project">开源与支持</string>
+    <string name="about_section_legal">协议与致谢</string>
+    <string name="about_github_repo">GitHub 项目主页</string>
+    <string name="about_check_updates">检查更新</string>
+    <string name="about_feedback">问题反馈与建议</string>
+    <string name="about_author">制作人</string>
+    <string name="about_user_agreement">用户协议</string>
+    <string name="about_privacy_policy">隐私政策</string>
+    <string name="about_open_source_credits">开源许可与第三方库致谢</string>
 </resources>

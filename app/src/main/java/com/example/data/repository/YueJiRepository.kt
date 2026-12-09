@@ -33,8 +33,6 @@ import com.example.data.model.ThemeMode
 import com.example.data.model.TimeRangeFilter
 import com.example.data.model.TimelineEventRecord
 import com.example.data.model.WebNovelPresets
-import com.example.data.screenshot.OfflineScreenshotBookRecognizer
-import com.example.data.screenshot.ScreenshotBookDraft
 import com.example.data.weread.WeReadGatewayClient
 import com.example.data.weread.WeReadSyncEngine
 import com.example.data.weread.WeReadSyncOptions
@@ -56,8 +54,7 @@ class YueJiRepository(
     val coverStore: CoverImageStore,
     val backupEngine: BackupArchiveEngine,
     val preferencesStore: PreferencesStore,
-    private val weReadSyncEngine: WeReadSyncEngine,
-    private val screenshotRecognizer: OfflineScreenshotBookRecognizer
+    private val weReadSyncEngine: WeReadSyncEngine
 ) {
 
     private val autoBackupMutex = Mutex()
@@ -234,15 +231,7 @@ class YueJiRepository(
 
     suspend fun importCoverPhoto(uri: Uri): String? = coverStore.importCoverFromUri(uri)
 
-    suspend fun importCoverFromFile(file: File): String? = coverStore.importCoverFromFile(file)
-
     suspend fun removeCoverPhoto(fileName: String?) = coverStore.deleteCover(fileName)
-
-    suspend fun recognizeBookScreenshot(uri: Uri): ScreenshotBookDraft =
-        screenshotRecognizer.recognizeFromUri(uri)
-
-    suspend fun cleanupTempScreenshotCover(file: File?) =
-        screenshotRecognizer.cleanupTempCrop(file)
 
     suspend fun checkDatabaseHealth(): DatabaseHealthInfo {
         val check = database.runIntegrityCheck(context)
@@ -562,7 +551,6 @@ class YueJiRepository(
                 bookDao = db.bookDao(),
                 coverStore = coverStore
             )
-            val screenshotRecognizer = OfflineScreenshotBookRecognizer(appContext)
             return YueJiRepository(
                 context = appContext,
                 database = db,
@@ -570,8 +558,7 @@ class YueJiRepository(
                 coverStore = coverStore,
                 backupEngine = backupEngine,
                 preferencesStore = prefs,
-                weReadSyncEngine = weReadSyncEngine,
-                screenshotRecognizer = screenshotRecognizer
+                weReadSyncEngine = weReadSyncEngine
             )
         }
     }

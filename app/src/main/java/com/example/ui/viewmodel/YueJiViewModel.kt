@@ -24,7 +24,6 @@ import com.example.data.model.ThemeMode
 import com.example.data.model.TimeRangeFilter
 import com.example.data.model.TimelineEventRecord
 import com.example.data.repository.YueJiRepository
-import com.example.data.screenshot.ScreenshotBookDraft
 import com.example.ui.theme.CoverColorPalette
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -61,13 +60,6 @@ data class StudioUiState(
     val weReadSyncStatusText: String? = null
 )
 
-data class ScreenshotImportUiState(
-    val isRecognizing: Boolean = false,
-    val draftVersion: Long = 0L,
-    val draft: ScreenshotBookDraft? = null,
-    val shouldOpenQuickAdd: Boolean = false
-)
-
 class YueJiViewModel(application: Application) : AndroidViewModel(application) {
 
     val repository: YueJiRepository = YueJiRepository.create(application)
@@ -79,8 +71,6 @@ class YueJiViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingImportPreview = MutableStateFlow<ImportPreview?>(null)
     private val _isWeReadSyncing = MutableStateFlow(false)
     private val _weReadSyncStatusText = MutableStateFlow<String?>(null)
-    private val _screenshotImportState = MutableStateFlow(ScreenshotImportUiState())
-    val screenshotImportState: StateFlow<ScreenshotImportUiState> = _screenshotImportState
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
@@ -252,23 +242,12 @@ class YueJiViewModel(application: Application) : AndroidViewModel(application) {
         coverColorKey: String,
         coverOrientation: CoverOrientation,
         pickedPhotoUri: Uri?,
-        croppedCoverFile: File? = null,
         onSaved: (Long) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val importedFileName = try {
-                if (coverType == CoverType.IMAGE) {
-                    when {
-                        pickedPhotoUri != null -> repository.importCoverPhoto(pickedPhotoUri)
-                        croppedCoverFile != null -> repository.importCoverFromFile(croppedCoverFile)
-                        else -> null
-                    }
-                } else null
-            } finally {
-                if (croppedCoverFile != null) {
-                    runCatching { repository.cleanupTempScreenshotCover(croppedCoverFile) }
-                }
-            }
+            val importedFileName = if (coverType == CoverType.IMAGE && pickedPhotoUri != null) {
+                repository.importCoverPhoto(pickedPhotoUri)
+            } else null
 
             val resolvedCoverType = if (importedFileName != null) CoverType.IMAGE else CoverType.SOLID
             val newBook = BookRecord(
@@ -289,62 +268,9 @@ class YueJiViewModel(application: Application) : AndroidViewModel(application) {
                 initialStateNote = stateNote,
                 initialQuoteContent = initialQuote
             )
-            _screenshotImportState.value = ScreenshotImportUiState()
             _snackbarEvents.tryEmit("已将《${title.trim()}》收入书架并记入时间线")
             onSaved(id)
             triggerLightAutoBackupAndRefresh()
-        }
-    }
-
-    // --- Offline Screenshot Book Recognition ---
-
-    fun recognizeScreenshot(uri: Uri, openQuickAddSheet: Boolean = false) {
-        if (!uri.scheme.equals("content", ignoreCase = true)) {
-            _snackbarEvents.tryEmit("暂不支持读取该图片来源，请通过系统相册或分享选择截图")
-            return
-        }
-        val previousCrop = _screenshotImportState.value.draft?.croppedCoverFile
-        _screenshotImportState.update { state ->
-            state.copy(
-                isRecognizing = true,
-                shouldOpenQuickAdd = state.shouldOpenQuickAdd || openQuickAddSheet
-            )
-        }
-        viewModelScope.launch {
-            runCatching {
-                repository.recognizeBookScreenshot(uri)
-            }.onSuccess { draft ->
-                if (previousCrop != null && previousCrop != draft.croppedCoverFile) {
-                    runCatching { repository.cleanupTempScreenshotCover(previousCrop) }
-                }
-                _screenshotImportState.update { state ->
-                    state.copy(
-                        isRecognizing = false,
-                        draftVersion = state.draftVersion + 1L,
-                        draft = draft
-                    )
-                }
-                if (draft.feedbackMessage.isNotBlank()) {
-                    _snackbarEvents.tryEmit(draft.feedbackMessage)
-                }
-            }.onFailure { err ->
-                _screenshotImportState.update { it.copy(isRecognizing = false) }
-                _snackbarEvents.tryEmit("截图识别失败：${err.localizedMessage ?: "请重新选择截图"}")
-            }
-        }
-    }
-
-    fun consumeQuickAddOpenRequest() {
-        _screenshotImportState.update { it.copy(shouldOpenQuickAdd = false) }
-    }
-
-    fun clearScreenshotImportState() {
-        val tempCrop = _screenshotImportState.value.draft?.croppedCoverFile
-        _screenshotImportState.value = ScreenshotImportUiState()
-        if (tempCrop != null) {
-            viewModelScope.launch {
-                runCatching { repository.cleanupTempScreenshotCover(tempCrop) }
-            }
         }
     }
 

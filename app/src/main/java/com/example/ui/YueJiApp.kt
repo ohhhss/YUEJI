@@ -2,7 +2,6 @@ package com.example.ui
 
 import android.content.ClipData
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -50,6 +49,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.BuildConfig
+import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.BookDetailScreen
 import com.example.ui.screens.BookshelfScreen
 import com.example.ui.screens.ReviewScreen
@@ -85,36 +85,21 @@ private enum class TopDestination(
 }
 
 private const val ROUTE_BOOK_DETAIL = "book_detail/{bookId}"
+private const val ROUTE_ABOUT = "about"
 
 @Composable
 fun YueJiApp(
-    pendingSharedImageUri: Uri? = null,
-    onConsumeSharedImageUri: () -> Unit = {},
     viewModel: YueJiViewModel = viewModel()
 ) {
     val prefs by viewModel.preferencesState.collectAsStateWithLifecycle()
     val bookshelfState by viewModel.bookshelfState.collectAsStateWithLifecycle()
     val insightsState by viewModel.insightsState.collectAsStateWithLifecycle()
     val studioState by viewModel.studioState.collectAsStateWithLifecycle()
-    val screenshotImportState by viewModel.screenshotImportState.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-
-    LaunchedEffect(pendingSharedImageUri) {
-        val sharedUri = pendingSharedImageUri ?: return@LaunchedEffect
-        onConsumeSharedImageUri()
-        navController.navigate(TopDestination.BOOKSHELF.route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
-            launchSingleTop = true
-            restoreState = true
-        }
-        viewModel.recognizeScreenshot(sharedUri, openQuickAddSheet = true)
-    }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { message ->
@@ -235,7 +220,6 @@ fun YueJiApp(
                         composable(TopDestination.BOOKSHELF.route) {
                             BookshelfScreen(
                                 uiState = bookshelfState,
-                                screenshotImportState = screenshotImportState,
                                 viewModel = viewModel,
                                 onOpenBook = { bookId ->
                                     navController.navigate("book_detail/$bookId")
@@ -259,7 +243,17 @@ fun YueJiApp(
                         composable(TopDestination.STUDIO.route) {
                             StudioScreen(
                                 uiState = studioState,
-                                viewModel = viewModel
+                                viewModel = viewModel,
+                                onOpenAbout = { navController.navigate(ROUTE_ABOUT) }
+                            )
+                        }
+
+                        composable(ROUTE_ABOUT) {
+                            AboutScreen(
+                                onNavigateBack = { navController.popBackStack() },
+                                onShowMessage = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                }
                             )
                         }
 
