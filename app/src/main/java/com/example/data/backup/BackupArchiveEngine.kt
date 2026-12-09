@@ -22,6 +22,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -364,10 +365,9 @@ class BackupArchiveEngine(
         withContext(Dispatchers.IO) {
             runCatching {
                 pruneStaleImportTempDirs()
-                val rawBytes = context.contentResolver.openInputStream(uri)?.use { stream ->
-                    readBytesBounded(stream, MAX_BACKUP_ARCHIVE_BYTES)
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    inspectBackupStream(stream, displayName)
                 } ?: error("无法读取所选备份文件")
-                inspectBackupBytes(rawBytes, displayName)
             }
         }
 
@@ -377,11 +377,21 @@ class BackupArchiveEngine(
      */
     internal fun inspectBackupBytes(rawBytes: ByteArray, displayName: String): ImportPreview {
         if (rawBytes.size > MAX_BACKUP_ARCHIVE_BYTES) {
-            error("备份文件超过 50 MB 大小上限，已取消解析")
+            error("备份文件超过 ${MAX_BACKUP_ARCHIVE_BYTES / (1024 * 1024)} MB 大小上限，已取消解析")
         }
+        return inspectBackupStream(rawBytes.inputStream(), displayName)
+    }
+
+    private fun inspectBackupStream(rawStream: InputStream, displayName: String): ImportPreview {
+        val buffered = BufferedInputStream(rawStream)
+        buffered.mark(8)
+        val header = ByteArray(4)
+        val headerRead = buffered.read(header)
+        buffered.reset()
+
         val lowerName = displayName.lowercase(Locale.US)
         val looksLikeZip = lowerName.endsWith(".zip") ||
-            (rawBytes.size >= 4 && rawBytes[0] == 0x50.toByte() && rawBytes[1] == 0x4B.toByte())
+            (headerRead >= 2 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte())
 
         var jsonString: String? = null
         var extractedCoversDir: File? = null
@@ -392,7 +402,7 @@ class BackupArchiveEngine(
             var entryCount = 0
             var totalExtractedBytes = 0L
             try {
-                ZipInputStream(rawBytes.inputStream()).use { zis ->
+                ZipInputStream(buffered).use { zis ->
                     var entry = zis.nextEntry
                     while (entry != null) {
                         entryCount++
@@ -458,10 +468,8 @@ class BackupArchiveEngine(
                 throw e
             }
         } else {
-            if (rawBytes.size > MAX_JSON_BYTES) {
-                error("JSON 备份文件超过 10 MB 大小上限")
-            }
-            jsonString = rawBytes.toString(Charsets.UTF_8)
+            val jsonBytes = readBytesBounded(buffered, MAX_JSON_BYTES)
+            jsonString = jsonBytes.toString(Charsets.UTF_8)
         }
 
         val parsedJson = jsonString ?: error("未在备份文件中找到有效的 JSON 数据")
@@ -680,10 +688,11 @@ class BackupArchiveEngine(
     }
 
     companion object {
-        const val MAX_BACKUP_ARCHIVE_BYTES = 50L * 1024L * 1024L
-        const val MAX_JSON_BYTES = 10L * 1024L * 1024L
-        const val MAX_TOTAL_EXTRACTED_BYTES = 80L * 1024L * 1024L
-        const val MAX_ZIP_ENTRIES = 500
+        const val MAX_BACKUP_ARCHIVE_BYTES = 200L * 1024L * 1024L
+        const val MAX_JSON_BYTES = 30L * 1024L * 1024L
+        const val MAX_TOTAL_EXTRACTED_BYTES = 250L * 1024L * 1024L
+        // Supports full ZIP archives for up to MAX_IMPORT_BOOKS (each book has 1 .md + 1 cover + metadata)
+        const val MAX_ZIP_ENTRIES = 12_000
         const val MAX_IMPORT_BOOKS = 5000
         const val MAX_QUOTES_PER_BOOK = 500
         const val MAX_EVENTS_PER_BOOK = 200
