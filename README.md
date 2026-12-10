@@ -8,7 +8,7 @@
 
 # 阅迹 · YueJi
 
-**一款克制、温润、本地优先的私人阅读足迹与金句档案馆（支持微信读书一键同步）**
+**一款的私人阅读足迹与金句档案馆（支持微信读书一键同步）**
 
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B-4E6658?style=flat-square)](https://developer.android.com)
 [![Tech](https://img.shields.io/badge/Built%20With-Kotlin%20%26%20Jetpack%20Compose-8C3F32?style=flat-square)](https://developer.android.com/compose)
